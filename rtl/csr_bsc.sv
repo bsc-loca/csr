@@ -779,7 +779,7 @@ module csr_bsc#(
                 riscv_pkg::CSR_MTVAL2:
                     if (def_pkg::RVH) csr_rdata = mtval2_q;
                     else              read_access_exception = 1'b1;
-                riscv_pkg::CSR_MENVCFG:            csr_rdata = {menvcfg_q[63:62], 54'b0, menvcfg_q[7:4], 3'b0, menvcfg_q[0]}; // only sstc, FIOM, CMO & PBMTE bits implemented
+                riscv_pkg::CSR_MENVCFG:            csr_rdata = {menvcfg_q[63:62], 28'b0, menvcfg_q[33:32], 24'b0, menvcfg_q[7:4], 3'b0, menvcfg_q[0]}; // only sstc, FIOM, CMO, PMM & PBMTE bits implemented
                 riscv_pkg::CSR_MVENDORID:          csr_rdata = 64'b0; // not implemented
                 riscv_pkg::CSR_MARCHID:            csr_rdata = 64'd51; // RISC-V Manual
                 riscv_pkg::CSR_MIMPID:             csr_rdata = 64'h300; //v3.0.0
