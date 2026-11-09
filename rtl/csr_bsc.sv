@@ -1516,6 +1516,7 @@ module csr_bsc#(
                       update_access_exception = 1'b1;
                     else begin
                       hgatp = riscv_pkg::hgatp_t'(csr_wdata);
+                      hgatp.warl0 = '0;
                       //hardwire PPN[1:0] to zero
                       hgatp[1:0] = 2'b0;
                       // only make VMID_LEN - 1 bit stick, that way software can figure out how many VMID bits are supported
