@@ -562,6 +562,9 @@ module csr_bsc#(
                 // supervisor registers
                 riscv_pkg::CSR_SSTATUS: begin
                     csr_rdata = mstatus_q & def_pkg::SMODE_STATUS_READ_MASK;
+                    csr_rdata[63] = (mstatus_q.fs == riscv_pkg::Dirty) ||
+                                    (mstatus_q.vs == riscv_pkg::Dirty) ||
+                                    (mstatus_q.xs == riscv_pkg::Dirty);
                 end
                 riscv_pkg::CSR_SIE:                csr_rdata = (def_pkg::RVH) ? mie_q & mideleg_q & ~def_pkg::HS_DELEG_INTERRUPTS : mie_q & mideleg_q;
                 riscv_pkg::CSR_SIP:                csr_rdata = (def_pkg::RVH) ? mip_q & mideleg_q & ~def_pkg::HS_DELEG_INTERRUPTS : mip_q & mideleg_q;
@@ -750,7 +753,12 @@ module csr_bsc#(
                 end
 
                 // machine mode registers
-                riscv_pkg::CSR_MSTATUS:            csr_rdata = mstatus_q;
+                riscv_pkg::CSR_MSTATUS: begin
+                    csr_rdata = mstatus_q;
+                    csr_rdata[63] = (mstatus_q.fs == riscv_pkg::Dirty) ||
+                                    (mstatus_q.vs == riscv_pkg::Dirty) ||
+                                    (mstatus_q.xs == riscv_pkg::Dirty);
+                end
                 riscv_pkg::CSR_MISA:               csr_rdata = def_pkg::ISA_CODE; 
                 riscv_pkg::CSR_MEDELEG:            csr_rdata = medeleg_q;
                 riscv_pkg::CSR_MIDELEG:            csr_rdata = mideleg_q;
