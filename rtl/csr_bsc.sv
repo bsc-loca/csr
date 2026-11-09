@@ -1701,7 +1701,7 @@ module csr_bsc#(
                 riscv_pkg::CSR_MIDELEG: begin
                     mask = riscv_pkg::MIP_SSIP | riscv_pkg::MIP_STIP | riscv_pkg::MIP_SEIP | riscv_pkg::MIP_LCOFIP;
                     if (def_pkg::RVH) begin
-                      mideleg_d = (mideleg_q & ~mask) | (csr_wdata & mask) | def_pkg::HS_DELEG_INTERRUPTS;
+                      mideleg_d = (mideleg_q & ~mask) | (csr_wdata & mask) | def_pkg::VS_DELEG_INTERRUPTS;
                     end else begin
                       mideleg_d = (mideleg_q & ~mask) | (csr_wdata & mask);
                     end
