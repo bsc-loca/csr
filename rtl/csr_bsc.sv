@@ -965,9 +965,7 @@ module csr_bsc#(
                 `endif
 
                 riscv_pkg::CSR_PMPCFG_0:;
-                riscv_pkg::CSR_PMPCFG_1:;
                 riscv_pkg::CSR_PMPCFG_2:;
-                riscv_pkg::CSR_PMPCFG_3:;
 
                 riscv_pkg::CSR_PMPADDR_0:;
                 riscv_pkg::CSR_PMPADDR_1:;
@@ -1937,9 +1935,7 @@ module csr_bsc#(
                 `endif
 
                 riscv_pkg::CSR_PMPCFG_0:;
-                riscv_pkg::CSR_PMPCFG_1:;
                 riscv_pkg::CSR_PMPCFG_2:;
-                riscv_pkg::CSR_PMPCFG_3:;
 
                 riscv_pkg::CSR_PMPADDR_0:;
                 riscv_pkg::CSR_PMPADDR_1:;
