@@ -1344,6 +1344,8 @@ module csr_bsc#(
                 end
                 riscv_pkg::CSR_SENVCFG: begin
                     senvcfg_d   = csr_wdata;
+                    // CBIE=2'b10 is reserved; clamp to a legal value.
+                    if (senvcfg_d[5:4] == 2'b10) senvcfg_d[5:4] = 2'b00;
                     if (def_pkg::RVH) begin
                         hstatus_d.hupmm = csr_wdata[33:32];
                     end
@@ -1495,9 +1497,15 @@ module csr_bsc#(
                       update_access_exception = 1'b1;
                     end
                 end
-                riscv_pkg::CSR_HENVCFG:
-                    if (def_pkg::RVH)   henvcfg_d   = {csr_wdata[63] & menvcfg_q[63], csr_wdata[62:0]};
-                    else                update_access_exception = 1'b1;
+                riscv_pkg::CSR_HENVCFG: begin
+                    if (def_pkg::RVH) begin
+                        henvcfg_d = {csr_wdata[63] & menvcfg_q[63], csr_wdata[62:0]};
+                        // CBIE=2'b10 is reserved; clamp to a legal value.
+                        if (henvcfg_d[5:4] == 2'b10) henvcfg_d[5:4] = 2'b00;
+                    end else begin
+                        update_access_exception = 1'b1;
+                    end
+                end
                 riscv_pkg::CSR_HCOUNTEREN: begin
                     if (def_pkg::RVH)   hcounteren_d = csr_wdata[31:0];
                     else                update_access_exception = 1'b1;
@@ -1720,7 +1728,11 @@ module csr_bsc#(
                 riscv_pkg::CSR_MEPC:               mepc_int    = {csr_wdata[63:1], 1'b0};
                 riscv_pkg::CSR_MCAUSE:             mcause_int  = csr_wdata;
                 riscv_pkg::CSR_MTVAL:              mtval_int   = csr_wdata;
-                riscv_pkg::CSR_MENVCFG:            menvcfg_d   = csr_wdata;
+                riscv_pkg::CSR_MENVCFG: begin
+                    menvcfg_d = csr_wdata;
+                    // CBIE=2'b10 is reserved; clamp to a legal value.
+                    if (menvcfg_d[5:4] == 2'b10) menvcfg_d[5:4] = 2'b00;
+                end
                 riscv_pkg::CSR_MTINST:
                     if (def_pkg::RVH) mtinst_d = {{32{1'b0}}, csr_wdata[31:0]};
                     else update_access_exception = 1'b1;
