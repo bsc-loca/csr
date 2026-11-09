@@ -1314,11 +1314,9 @@ module csr_bsc#(
                 riscv_pkg::CSR_SSTATUS: begin
                     mask = def_pkg::SMODE_STATUS_WRITE_MASK;
                     mstatus_int = (mstatus_q & ~mask) | (csr_wdata & mask);
-                    // If h-extension is not enabled, priv level HS is reserved
-                    if (!def_pkg::RVH) begin
-                      if (mstatus_int[12:11] == riscv_pkg::PRIV_LVL_HS) begin
-                        mstatus_int[12:11] = mstatus_q.mpp;
-                      end
+                    // MPP=2 is reserved regardless of the H extension.
+                    if (mstatus_int[12:11] == riscv_pkg::PRIV_LVL_HS) begin
+                      mstatus_int[12:11] = mstatus_q.mpp;
                     end
                     // this instruction has side-effects
                 end
@@ -1653,11 +1651,9 @@ module csr_bsc#(
                     // mask of the bits that are set to zero
                     mask = riscv_pkg::MSTATUS_UIE | riscv_pkg::MSTATUS_UPIE | riscv_pkg::MSTATUS_XS | riscv_pkg::MSTATUS64_WPRI;
                     mstatus_int      = csr_wdata & ~mask;
-                    // If h-extension is not enabled, priv level HS is reserved
-                    if (!def_pkg::RVH) begin
-                      if (mstatus_int[12:11] == riscv_pkg::PRIV_LVL_HS) begin
-                        mstatus_int[12:11] = mstatus_q.mpp;
-                      end
+                    // MPP=2 is reserved regardless of the H extension.
+                    if (mstatus_int[12:11] == riscv_pkg::PRIV_LVL_HS) begin
+                      mstatus_int[12:11] = mstatus_q.mpp;
                     end
                     // this register has side-effects on other registers, flush the pipeline
                 end
