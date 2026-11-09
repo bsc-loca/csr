@@ -860,7 +860,12 @@ module csr_bsc#(
                     perf_addr_dist = MHPM_TO_HPM_DIST;
                     csr_rdata = perf_data_i;
                 end
-                riscv_pkg::CSR_SCOUNTOVF:         csr_rdata = {{32{1'b0}}, scountovf_q & mcounteren_q};
+                riscv_pkg::CSR_SCOUNTOVF: begin
+                    if (priv_lvl_o == riscv_pkg::PRIV_LVL_M)
+                        csr_rdata = {{32{1'b0}}, scountovf_q};
+                    else
+                        csr_rdata = {{32{1'b0}}, scountovf_q & mcounteren_q};
+                end
                 riscv_pkg::CSR_MHPM_EVENT_3,
                 riscv_pkg::CSR_MHPM_EVENT_4,
                 riscv_pkg::CSR_MHPM_EVENT_5,
