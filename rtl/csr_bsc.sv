@@ -1352,8 +1352,9 @@ module csr_bsc#(
                 end
                 riscv_pkg::CSR_SENVCFG: begin
                     senvcfg_d   = csr_wdata;
-                    // CBIE=2'b10 is reserved; clamp to a legal value.
+                    // CBIE=2'b10 and PMM=2'b01 are reserved; clamp to legal values.
                     if (senvcfg_d[5:4] == 2'b10) senvcfg_d[5:4] = 2'b00;
+                    if (senvcfg_d[33:32] == 2'b01) senvcfg_d[33:32] = 2'b00;
                     if (def_pkg::RVH) begin
                         hstatus_d.hupmm = csr_wdata[33:32];
                     end
@@ -1508,8 +1509,9 @@ module csr_bsc#(
                 riscv_pkg::CSR_HENVCFG: begin
                     if (def_pkg::RVH) begin
                         henvcfg_d = {csr_wdata[63] & menvcfg_q[63], csr_wdata[62:0]};
-                        // CBIE=2'b10 is reserved; clamp to a legal value.
+                        // CBIE=2'b10 and PMM=2'b01 are reserved; clamp to legal values.
                         if (henvcfg_d[5:4] == 2'b10) henvcfg_d[5:4] = 2'b00;
+                        if (henvcfg_d[33:32] == 2'b01) henvcfg_d[33:32] = 2'b00;
                     end else begin
                         update_access_exception = 1'b1;
                     end
@@ -1738,8 +1740,9 @@ module csr_bsc#(
                 riscv_pkg::CSR_MTVAL:              mtval_int   = csr_wdata;
                 riscv_pkg::CSR_MENVCFG: begin
                     menvcfg_d = csr_wdata;
-                    // CBIE=2'b10 is reserved; clamp to a legal value.
+                    // CBIE=2'b10 and PMM=2'b01 are reserved; clamp to legal values.
                     if (menvcfg_d[5:4] == 2'b10) menvcfg_d[5:4] = 2'b00;
+                    if (menvcfg_d[33:32] == 2'b01) menvcfg_d[33:32] = 2'b00;
                 end
                 riscv_pkg::CSR_MTINST:
                     if (def_pkg::RVH) mtinst_d = {{32{1'b0}}, csr_wdata[31:0]};
