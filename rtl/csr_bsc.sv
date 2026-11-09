@@ -1043,7 +1043,8 @@ module csr_bsc#(
             retire_cnt = trunc_sum_2bits(retire_cnt + retire_i[i]);
         end
 
-        if (!ex_i && ~mcountinhibit_q[2])  begin
+        // Synchronous traps raised inside the CSR unit do not retire either.
+        if (!ex_i && !csr_xcpt && ~mcountinhibit_q[2])  begin
             case (priv_lvl_o)
                 riscv_pkg::PRIV_LVL_M: instret = trunc_sum_64bits(instret + ({{(64-$clog2(RETIRE_BW+1)){1'b0}},retire_cnt} & {64{~minstretcfg_q[62]}}));
                 riscv_pkg::PRIV_LVL_S: begin
