@@ -1458,14 +1458,11 @@ module csr_bsc#(
                              (1 << riscv_pkg::ST_AMO_ADDR_MISALIGNED) |
                              (1 << riscv_pkg::ST_AMO_ACCESS_FAULT) |
                              (1 << riscv_pkg::USER_ECALL) |
-                             ((def_pkg::RVH ? 1 : 0) << riscv_pkg::VIRTUALSUPERVISOR_ECALL) |
                              (1 << riscv_pkg::INSTR_PAGE_FAULT) |
                              (1 << riscv_pkg::LD_PAGE_FAULT) |
                              (1 << riscv_pkg::ST_AMO_PAGE_FAULT) |
-                             ((def_pkg::RVH ? 1 : 0)  << riscv_pkg::INSTR_GUEST_PAGE_FAULT) |
-                             ((def_pkg::RVH ? 1 : 0)  << riscv_pkg::LD_GUEST_PAGE_FAULT) |
-                             ((def_pkg::RVH ? 1 : 0)  << riscv_pkg::VIRTUAL_INSTRUCTION) |
-                             ((def_pkg::RVH ? 1 : 0)  << riscv_pkg::ST_GUEST_AMO_PAGE_FAULT);
+                             64'h0000_0000_000c_0000; // Writable software-check/hardware-error delegation (Priv 1.13).
+                      // VS ECALL, guest-page faults and virtual instructions stay in HS.
                       hedeleg_d = (hedeleg_q & ~mask) | (csr_wdata & mask);
                     end else begin
                       update_access_exception = 1'b1;
