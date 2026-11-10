@@ -2127,8 +2127,9 @@ module csr_bsc#(
                   interrupt_cause_d = interrupt_cause;
                 end else if (def_pkg::RVH && v_mode_q && ((vsstatus_q.sie && (priv_lvl_q == riscv_pkg::PRIV_LVL_S)) || (priv_lvl_q == riscv_pkg::PRIV_LVL_U))) begin
                   interrupt_d = 1'b1;
+                  // Keep the architectural cause; VS remapping applies only to
+                  // vscause and the vstvec offset at trap entry.
                   interrupt_cause_d = interrupt_cause;
-                  interrupt_cause_d[5:0] = interrupt_cause[5:0] - 1;
                 end
             end else begin
                 interrupt_d = 1'b1;
@@ -2227,32 +2228,32 @@ module csr_bsc#(
             // the cause register can only be $clog2(XLEN) bits long (as we only support XLEN exceptions)
             if (def_pkg::RVH) begin
                     if(ex_i && (
-                        (ex_cause_i[63] && mideleg_q[interrupt_cause[5:0]]) || // Check original interrupt cause
+                        (ex_cause_i[63] && mideleg_q[ex_cause_i[5:0]]) || // Use the committed cause
                         (~ex_cause_i[63] && medeleg_q[ex_cause_i[5:0]]))
                     ) begin
                         trap_to_priv_lvl = (priv_lvl_o == riscv_pkg::PRIV_LVL_M) ? riscv_pkg::PRIV_LVL_M : riscv_pkg::PRIV_LVL_S;
                         if(
-                            (ex_cause_i[63] && hideleg_q[interrupt_cause[5:0]]) || // Check original interrupt cause
+                            (ex_cause_i[63] && hideleg_q[ex_cause_i[5:0]]) || // Use the committed cause
                             (~ex_cause_i[63] && hedeleg_q[ex_cause_i[5:0]])
                         ) begin
                             trap_to_v_mode = v_mode_q;
                         end
                     end else if (csr_xcpt && (
-                        (csr_xcpt_cause[63] && mideleg_q[interrupt_cause[5:0]]) || // Check original interrupt cause
+                        (csr_xcpt_cause[63] && mideleg_q[csr_xcpt_cause[5:0]]) || // Use the committed cause
                         (~csr_xcpt_cause[63] && medeleg_q[csr_xcpt_cause[5:0]]))
                     ) begin
                         trap_to_priv_lvl = (priv_lvl_o == riscv_pkg::PRIV_LVL_M) ? riscv_pkg::PRIV_LVL_M : riscv_pkg::PRIV_LVL_S;
                         if(
-                            (csr_xcpt_cause[63] && hideleg_q[interrupt_cause[5:0]]) || // Check original interrupt cause
+                            (csr_xcpt_cause[63] && hideleg_q[csr_xcpt_cause[5:0]]) || // Use the committed cause
                             (~csr_xcpt_cause[63] && hedeleg_q[csr_xcpt_cause[5:0]])
                         ) begin
                             trap_to_v_mode = v_mode_q;
                         end
                     end
             end else begin
-                if ((ex_i &&((ex_cause_i[63] && mideleg_q[interrupt_cause[5:0]]) ||  // Check original interrupt cause
+                if ((ex_i &&((ex_cause_i[63] && mideleg_q[ex_cause_i[5:0]]) ||  // Use the committed cause
                     (~ex_cause_i[63] && medeleg_q[ex_cause_i[5:0]]))) ||
-                    (csr_xcpt && ((csr_xcpt_cause[63] && mideleg_q[interrupt_cause[5:0]]) ||  // Check original interrupt cause
+                    (csr_xcpt && ((csr_xcpt_cause[63] && mideleg_q[csr_xcpt_cause[5:0]]) ||  // Use the committed cause
                     (~csr_xcpt_cause[63] && medeleg_q[csr_xcpt_cause[5:0]])))) begin
                     // traps never transition from a more-privileged mode to a less privileged mode
                     // so if we are already in M mode, stay there
@@ -2269,8 +2270,9 @@ module csr_bsc#(
                 vsstatus_d.spie = vsstatus_q.sie;
                 // this can either be user or supervisor mode
                 vsstatus_d.spp = priv_lvl_q[0];
-                // set cause
+                // set cause; VS-level interrupts are remapped (VSEI/VSSTI/VSSI -> SEI/STI/SSI)
                 vscause_d = csr_xcpt ? csr_xcpt_cause : ex_cause_i;
+                if (!csr_xcpt && ex_cause_i[63]) vscause_d[5:0] = ex_cause_i[5:0] - 1;
                 // set epc
                 vsepc_d = pc_i;
                 // set vstval
@@ -3082,7 +3084,7 @@ module csr_bsc#(
         if (trap_to_priv_lvl == riscv_pkg::PRIV_LVL_S) begin
             // vectorized trap addres
             trap_vector_base[63:8] = (def_pkg::RVH && trap_to_v_mode) ? vstvec_q[63:8] : stvec_q[63:8];
-            trap_vector_base[7:2] = (def_pkg::RVH && trap_to_v_mode) ? (((vstvec_q[1:0] == 2'b0) || csr_xcpt || !ex_cause_i[63]) ? vstvec_q[7:2] : trunc_sum_6bits(vstvec_q[7:2] + ex_cause_i[5:0]))
+            trap_vector_base[7:2] = (def_pkg::RVH && trap_to_v_mode) ? (((vstvec_q[1:0] == 2'b0) || csr_xcpt || !ex_cause_i[63]) ? vstvec_q[7:2] : trunc_sum_6bits(vstvec_q[7:2] + (ex_cause_i[5:0] - 6'd1)))
                                                                      : (((stvec_q[1:0] == 2'b0) || csr_xcpt || !ex_cause_i[63]) ? stvec_q[7:2] : trunc_sum_6bits(stvec_q[7:2] + ex_cause_i[5:0]));
             trap_vector_base[1:0] = 2'b0;
         end
