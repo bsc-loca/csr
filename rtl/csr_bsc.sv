@@ -2057,11 +2057,10 @@ module csr_bsc#(
                     ((priv_lvl_q == riscv_pkg::PRIV_LVL_S && mstatus_q.sie) ||
                      (priv_lvl_q == riscv_pkg::PRIV_LVL_U));
             end else if (def_pkg::RVH && hideleg_q[i]) begin
+                // Delegated to VS: only deliverable while V=1, never in HS/U.
                 eligible_interrupts[i] &=
-                    (!v_mode_q && ((priv_lvl_q == riscv_pkg::PRIV_LVL_S && mstatus_q.sie) ||
-                                   priv_lvl_q == riscv_pkg::PRIV_LVL_U)) ||
-                    (v_mode_q && ((priv_lvl_q == riscv_pkg::PRIV_LVL_S && vsstatus_q.sie) ||
-                                  priv_lvl_q == riscv_pkg::PRIV_LVL_U));
+                    v_mode_q && ((priv_lvl_q == riscv_pkg::PRIV_LVL_S && vsstatus_q.sie) ||
+                                 priv_lvl_q == riscv_pkg::PRIV_LVL_U);
             end
         end
         // Machine Mode External Interrupt
@@ -2122,10 +2121,8 @@ module csr_bsc#(
                   interrupt_cause_d = interrupt_cause;
                 end
             end else if (def_pkg::RVH && hideleg_q[interrupt_cause[5:0]]) begin
-                if ((~def_pkg::RVH || ~v_mode_q) && ((mstatus_q.sie && (priv_lvl_q == riscv_pkg::PRIV_LVL_S)) || (priv_lvl_q == riscv_pkg::PRIV_LVL_U))) begin
-                  interrupt_d = 1'b1;
-                  interrupt_cause_d = interrupt_cause;
-                end else if (def_pkg::RVH && v_mode_q && ((vsstatus_q.sie && (priv_lvl_q == riscv_pkg::PRIV_LVL_S)) || (priv_lvl_q == riscv_pkg::PRIV_LVL_U))) begin
+                // VS-delegated interrupts are taken only while V=1.
+                if (def_pkg::RVH && v_mode_q && ((vsstatus_q.sie && (priv_lvl_q == riscv_pkg::PRIV_LVL_S)) || (priv_lvl_q == riscv_pkg::PRIV_LVL_U))) begin
                   interrupt_d = 1'b1;
                   // Keep the architectural cause; VS remapping applies only to
                   // vscause and the vstvec offset at trap entry.
