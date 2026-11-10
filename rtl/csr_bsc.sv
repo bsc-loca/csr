@@ -2087,10 +2087,6 @@ module csr_bsc#(
         else if (eligible_interrupts[riscv_pkg::S_TIMER_INTERRUPT[5:0]]) begin
             interrupt_cause = riscv_pkg::S_TIMER_INTERRUPT;
         end
-        // Local Count Overflow Interrupt
-        else if (eligible_interrupts[riscv_pkg::LCOF_INTERRUPT[5:0]]) begin
-            interrupt_cause = riscv_pkg::LCOF_INTERRUPT;
-        end
         // Virtual Supervisor External Interrupt
         else if (eligible_interrupts[riscv_pkg::VS_EXT_INTERRUPT[5:0]]) begin
             interrupt_cause = riscv_pkg::VS_EXT_INTERRUPT;
@@ -2102,6 +2098,10 @@ module csr_bsc#(
         // Virtual Supervisor Timer Interrupt
         else if (eligible_interrupts[riscv_pkg::VS_TIMER_INTERRUPT[5:0]]) begin
             interrupt_cause = riscv_pkg::VS_TIMER_INTERRUPT;
+        end
+        // Local Count Overflow Interrupt
+        else if (eligible_interrupts[riscv_pkg::LCOF_INTERRUPT[5:0]]) begin
+            interrupt_cause = riscv_pkg::LCOF_INTERRUPT;
         end
         
         // if the priv is different of M or the mie is 1, the interrups are enable
