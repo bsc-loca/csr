@@ -377,6 +377,7 @@ module csr_bsc#(
     logic [63:0] interrupt_cause_q, interrupt_cause_d, interrupt_cause;
     logic interrupt_d, interrupt_q;
     logic global_enable;
+    logic [63:0] pending_interrupts, eligible_interrupts;
 
     // flush caused by a sfence instruction
     logic flush_sfence;
@@ -2042,44 +2043,65 @@ module csr_bsc#(
         interrupt_cause = 64'b0;
         ex_tval = 64'b0;
         ex_tval2 = 64'b0;
+        pending_interrupts = mip_q & mie_q;
+        pending_interrupts[riscv_pkg::IRQ_S_EXT] |= irq_q[1] & mie_q[riscv_pkg::IRQ_S_EXT];
+        pending_interrupts[riscv_pkg::VS_EXT_INTERRUPT[5:0]] |= irq_q[1] & mie_q[riscv_pkg::VS_EXT_INTERRUPT[5:0]];
+        pending_interrupts[riscv_pkg::VS_TIMER_INTERRUPT[5:0]] |= vstimer_int & mie_q[riscv_pkg::VS_TIMER_INTERRUPT[5:0]];
+        eligible_interrupts = pending_interrupts;
+        // Filter delegation-ineligible causes before priority selection, so one
+        // masked interrupt cannot hide another deliverable interrupt.
+        for (int i = 0; i < 64; i++) begin
+            if (mideleg_q[i] && (!def_pkg::RVH || !hideleg_q[i])) begin
+                eligible_interrupts[i] &=
+                    (def_pkg::RVH && v_mode_q && (priv_lvl_q != riscv_pkg::PRIV_LVL_M)) ||
+                    ((priv_lvl_q == riscv_pkg::PRIV_LVL_S && mstatus_q.sie) ||
+                     (priv_lvl_q == riscv_pkg::PRIV_LVL_U));
+            end else if (def_pkg::RVH && hideleg_q[i]) begin
+                eligible_interrupts[i] &=
+                    (!v_mode_q && ((priv_lvl_q == riscv_pkg::PRIV_LVL_S && mstatus_q.sie) ||
+                                   priv_lvl_q == riscv_pkg::PRIV_LVL_U)) ||
+                    (v_mode_q && ((priv_lvl_q == riscv_pkg::PRIV_LVL_S && vsstatus_q.sie) ||
+                                  priv_lvl_q == riscv_pkg::PRIV_LVL_U));
+            end
+        end
         // Machine Mode External Interrupt
-        if (mip_q[riscv_pkg::M_EXT_INTERRUPT[5:0]] && mie_q[riscv_pkg::M_EXT_INTERRUPT[5:0]]) begin
+        if (eligible_interrupts[riscv_pkg::M_EXT_INTERRUPT[5:0]]) begin
             interrupt_cause = riscv_pkg::M_EXT_INTERRUPT;
         end
         // Machine Mode Software Interrupt
-        else if (mip_q[riscv_pkg::M_SW_INTERRUPT[5:0]] && mie_q[riscv_pkg::M_SW_INTERRUPT[5:0]]) begin
+        else if (eligible_interrupts[riscv_pkg::M_SW_INTERRUPT[5:0]]) begin
             interrupt_cause = riscv_pkg::M_SW_INTERRUPT;
         end
         // Machine Timer Interrupt
-        else if (mip_q[riscv_pkg::M_TIMER_INTERRUPT[5:0]] && mie_q[riscv_pkg::M_TIMER_INTERRUPT[5:0]]) begin
+        else if (eligible_interrupts[riscv_pkg::M_TIMER_INTERRUPT[5:0]]) begin
             interrupt_cause = riscv_pkg::M_TIMER_INTERRUPT;
         end
         // Supervisor External Interrupt
-        else if (mie_q[riscv_pkg::S_EXT_INTERRUPT[5:0]] && ( (mip_q[riscv_pkg::S_EXT_INTERRUPT[5:0]]) || irq_q[1] ) ) begin
+        else if (eligible_interrupts[riscv_pkg::S_EXT_INTERRUPT[5:0]]) begin
             interrupt_cause = riscv_pkg::S_EXT_INTERRUPT;
         end
         // Supervisor Software Interrupt
-        else if (mie_q[riscv_pkg::S_SW_INTERRUPT[5:0]] && mip_q[riscv_pkg::S_SW_INTERRUPT[5:0]]) begin
+        else if (eligible_interrupts[riscv_pkg::S_SW_INTERRUPT[5:0]]) begin
             interrupt_cause = riscv_pkg::S_SW_INTERRUPT;
         end
         // Supervisor Timer Interrupt
-        else if (mie_q[riscv_pkg::S_TIMER_INTERRUPT[5:0]] && mip_q[riscv_pkg::S_TIMER_INTERRUPT[5:0]]) begin
+        else if (eligible_interrupts[riscv_pkg::S_TIMER_INTERRUPT[5:0]]) begin
             interrupt_cause = riscv_pkg::S_TIMER_INTERRUPT;
         end
         // Local Count Overflow Interrupt
-        else if (mip_q[riscv_pkg::LCOF_INTERRUPT[5:0]] && mie_q[riscv_pkg::LCOF_INTERRUPT[5:0]]) begin
+        else if (eligible_interrupts[riscv_pkg::LCOF_INTERRUPT[5:0]]) begin
             interrupt_cause = riscv_pkg::LCOF_INTERRUPT;
         end
         // Virtual Supervisor External Interrupt
-        else if (mie_q[riscv_pkg::VS_EXT_INTERRUPT[5:0]] && ( (mip_q[riscv_pkg::VS_EXT_INTERRUPT[5:0]]) || irq_q[1] ) ) begin
+        else if (eligible_interrupts[riscv_pkg::VS_EXT_INTERRUPT[5:0]]) begin
             interrupt_cause = riscv_pkg::VS_EXT_INTERRUPT;
         end
         // Virtual Supervisor Software Interrupt
-        else if (mie_q[riscv_pkg::VS_SW_INTERRUPT[5:0]] && mip_q[riscv_pkg::VS_SW_INTERRUPT[5:0]]) begin
+        else if (eligible_interrupts[riscv_pkg::VS_SW_INTERRUPT[5:0]]) begin
             interrupt_cause = riscv_pkg::VS_SW_INTERRUPT;
         end
         // Virtual Supervisor Timer Interrupt
-        else if (mie_q[riscv_pkg::VS_TIMER_INTERRUPT[5:0]] && (mip_q[riscv_pkg::VS_TIMER_INTERRUPT[5:0]] || vstimer_int)) begin
+        else if (eligible_interrupts[riscv_pkg::VS_TIMER_INTERRUPT[5:0]]) begin
             interrupt_cause = riscv_pkg::VS_TIMER_INTERRUPT;
         end
         
@@ -2961,7 +2983,7 @@ module csr_bsc#(
         // wait for interrupt register
         wfi_d = wfi_q;
         // if there is any interrupt pending and it is individually enabled un-stall the core
-        if ((((|mip_q) || irq_q[0] || irq_q[1]) && interrupt_cause[63]) || debug_halt_req_i) begin
+        if ((|pending_interrupts) || debug_halt_req_i) begin
             wfi_d = 1'b0;
         // or alternatively if there is no exception pending and we are not in debug mode wait here
         // for the interrupt
@@ -2980,7 +3002,7 @@ module csr_bsc#(
     // immediately like a NOP. Spurious wakeups are legal: software must loop.
     localparam int unsigned WRS_STO_TIMEOUT = 255;
     logic wrs_wake;
-    assign wrs_wake = ((((|mip_q) || irq_q[0] || irq_q[1]) && interrupt_cause[63]) ||
+    assign wrs_wake = ((|pending_interrupts) ||
                        debug_halt_req_i || rs_lost_i ||
                        (wrs_sto_q && (wrs_cnt_q >= WRS_STO_TIMEOUT)));
     always_comb begin : wrs_ctrl
