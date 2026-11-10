@@ -426,7 +426,8 @@ module csr_bsc#(
     assign insn_hinval_vvma    = (def_pkg::RVH && (6'b010011 == rw_addr_i[10:5]) && system_insn && priv_sufficient) ? 1'b1 : 1'b0;
     assign insn_hinval_gvma    = (def_pkg::RVH && (6'b110011 == rw_addr_i[10:5]) && system_insn && priv_sufficient) ? 1'b1 : 1'b0;
     assign insn_sfence_inval_ir = ((rw_addr_i == 12'b000110000001) && system_insn && priv_sufficient) ? 1'b1 : 1'b0;
-    assign insn_wfi = ((10'b0100000101 == rw_addr_i[9:0]) && system_insn && priv_sufficient) ? 1'b1 : 1'b0;
+    // Recognize WFI in U/VU too, so TW can select the required trap cause.
+    assign insn_wfi = ((10'b0100000101 == rw_addr_i[9:0]) && system_insn) ? 1'b1 : 1'b0;
     assign insn_wrs_nto = ((12'b000000001101 == rw_addr_i) && system_insn) ? 1'b1 : 1'b0;
     assign insn_wrs_sto = ((12'b000000011101 == rw_addr_i) && system_insn) ? 1'b1 : 1'b0;
 
@@ -2732,7 +2733,7 @@ module csr_bsc#(
               ((insn_hinval_gvma && (!v_mode_q && (priv_lvl_q == riscv_pkg::PRIV_LVL_S))) && (mstatus_q.tvm == 1'b1)) || 
               ((insn_sret && ((priv_lvl_q == riscv_pkg::PRIV_LVL_S) && !v_mode_q)) && (mstatus_q.tsr == 1'b1))) begin
               privilege_violation = 1'b1;
-          end else if ((system_insn && !priv_sufficient && v_mode_q) || 
+          end else if ((system_insn && !priv_sufficient && v_mode_q && !(insn_wfi && mstatus_q.tw)) ||
                        ((insn_sfence_vm && (v_mode_q && (priv_lvl_q == riscv_pkg::PRIV_LVL_S))) && (hstatus_q.vtvm == 1'b1)) ||
                        ((insn_sinval_vma && (v_mode_q && (priv_lvl_q == riscv_pkg::PRIV_LVL_S))) && (hstatus_q.vtvm == 1'b1)) ||
                        ((insn_hfence_gvma || insn_hfence_vvma) && v_mode_q) ||
@@ -2933,7 +2934,7 @@ module csr_bsc#(
                 csr_xcpt_cause = riscv_pkg::BREAKPOINT;
                 csr_xcpt = 1'b1;
             end
-        end else if (insn_wfi && mstatus_q.tw) begin
+        end else if (insn_wfi && mstatus_q.tw && (priv_lvl_q != riscv_pkg::PRIV_LVL_M)) begin
             csr_xcpt_cause = riscv_pkg::ILLEGAL_INSTR;
             csr_xcpt = 1'b1;
         end else if (insn_wrs_nto && mstatus_q.tw && (priv_lvl_q != riscv_pkg::PRIV_LVL_M)) begin
