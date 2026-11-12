@@ -1359,7 +1359,7 @@ module csr_bsc#(
                     if (senvcfg_d[5:4] == 2'b10) senvcfg_d[5:4] = 2'b00;
                     if (senvcfg_d[33:32] == 2'b01) senvcfg_d[33:32] = 2'b00;
                     if (def_pkg::RVH) begin
-                        hstatus_d.hupmm = csr_wdata[33:32];
+                        hstatus_d.hupmm = senvcfg_d[33:32];
                     end
                 end
                 riscv_pkg::CSR_SSCRATCH:           sscratch_d  = csr_wdata;
