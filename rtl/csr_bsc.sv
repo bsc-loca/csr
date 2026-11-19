@@ -656,7 +656,7 @@ module csr_bsc#(
                     if (def_pkg::RVH)   csr_rdata = 64'h0;
                     else                read_access_exception = 1'b1;
                 riscv_pkg::CSR_HENVCFG:
-                    if (def_pkg::RVH)   csr_rdata = {henvcfg_q[63] & menvcfg_q[63], henvcfg_q[62], 28'b0, henvcfg_q[33:32], 24'b0, henvcfg_q[7:4], 3'b0, henvcfg_q[0]}; // only implemented sstc, FIOM & CMO & PMM
+                    if (def_pkg::RVH)   csr_rdata = {henvcfg_q[63] & menvcfg_q[63], henvcfg_q[62] & menvcfg_q[62], 28'b0, henvcfg_q[33:32], 24'b0, henvcfg_q[7:4], 3'b0, henvcfg_q[0]}; // only implemented sstc, FIOM & CMO & PMM
 
                     else                read_access_exception = 1'b1;
                 riscv_pkg::CSR_HCOUNTEREN:
@@ -1505,7 +1505,7 @@ module csr_bsc#(
                 end
                 riscv_pkg::CSR_HENVCFG: begin
                     if (def_pkg::RVH) begin
-                        henvcfg_d = {csr_wdata[63] & menvcfg_q[63], csr_wdata[62:0]};
+                        henvcfg_d = {csr_wdata[63] & menvcfg_q[63], csr_wdata[62] & menvcfg_q[62], csr_wdata[61:0]};
                         // CBIE=2'b10 and PMM=2'b01 are reserved; clamp to legal values.
                         if (henvcfg_d[5:4] == 2'b10) henvcfg_d[5:4] = 2'b00;
                         if (henvcfg_d[33:32] == 2'b01) henvcfg_d[33:32] = 2'b00;
@@ -3141,7 +3141,7 @@ module csr_bsc#(
 
     // Svpbmt enable outputs
     assign menvcfg_pbmte_o  = menvcfg_q[62];
-    assign henvcfg_pbmte_o  = def_pkg::RVH ? henvcfg_q[62] : 1'b0;
+    assign henvcfg_pbmte_o  = def_pkg::RVH ? (henvcfg_q[62] & menvcfg_q[62]) : 1'b0; // read-only zero when menvcfg.PBMTE == 0
 
     // MMU outputs 
     assign satp_o       = satp_q;
