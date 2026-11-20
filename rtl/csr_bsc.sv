@@ -732,9 +732,10 @@ module csr_bsc#(
                     else                read_access_exception = 1'b1;
                 riscv_pkg::CSR_VSTIMECMP: begin
                     if (def_pkg::RVH) begin
-                        if (((menvcfg_q[63] == 1'b0 || henvcfg_q[63] == 1'b0)) && (priv_lvl_o != riscv_pkg::PRIV_LVL_M) ||
-                             (mcounteren_q[1] == 1'b0 && priv_lvl_o != riscv_pkg::PRIV_LVL_M) ||
-                             (hcounteren_q[1] == 1'b0 && priv_lvl_o != riscv_pkg::PRIV_LVL_M)) begin
+                        if (((menvcfg_q[63] == 1'b0) || (mcounteren_q[1] == 1'b0)) && (priv_lvl_o != riscv_pkg::PRIV_LVL_M)) begin
+                            read_access_exception = 1'b1;
+                        end else if (v_mode_q && 
+                            ((henvcfg_q[63] == 1'b0) || (hcounteren_q[1] == 1'b0)) && (priv_lvl_o != riscv_pkg::PRIV_LVL_M)) begin
                                 virtual_read_access_exception = 1'b1;
                         end else csr_rdata = vstimecmp_q;
                     end else begin
@@ -1633,10 +1634,11 @@ module csr_bsc#(
                     else                update_access_exception = 1'b1;
                 riscv_pkg::CSR_VSTIMECMP:
                     if (def_pkg::RVH) begin
-                        if (((menvcfg_q[63] == 1'b0 || henvcfg_q[63] == 1'b0)) && (priv_lvl_o != riscv_pkg::PRIV_LVL_M) ||
-                             (mcounteren_q[1] == 1'b0 && priv_lvl_o != riscv_pkg::PRIV_LVL_M) ||
-                             (hcounteren_q[1] == 1'b0 && priv_lvl_o != riscv_pkg::PRIV_LVL_M)) begin
+                        if (((menvcfg_q[63] == 1'b0) || (mcounteren_q[1] == 1'b0)) && (priv_lvl_o != riscv_pkg::PRIV_LVL_M)) begin
                             update_access_exception = 1'b1;
+                        end else if (v_mode_q && 
+                            ((henvcfg_q[63] == 1'b0) || (hcounteren_q[1] == 1'b0)) && (priv_lvl_o != riscv_pkg::PRIV_LVL_M)) begin
+                            virtual_update_access_exception = 1'b1;
                         end else begin
                             vstimecmp_d = csr_wdata;
                         end
@@ -2605,6 +2607,15 @@ module csr_bsc#(
                   privilege_violation = ~mcounteren_q[sel_cnt_en] & ~scounteren_q[sel_cnt_en];
                 end
               end
+            end
+            // When accessing [v]stimecmp and menvcfg.STCE == 0 or mcounteren.TM == 0, 
+            // clear virtual_privilege_violation and set privilege_violation
+            if(csr_addr.address == riscv_pkg::CSR_STIMECMP || csr_addr.address == riscv_pkg::CSR_VSTIMECMP) begin
+                if ((priv_lvl_o != riscv_pkg::PRIV_LVL_M) &&
+                    ((menvcfg_q[63] == 1'b0) || (mcounteren_q[1] == 1'b0))) begin
+                    virtual_privilege_violation = 1'b0;
+                    privilege_violation = 1'b1;
+                end
             end
             // check state-enable CSR accesses
             unique case (csr_addr.address)
