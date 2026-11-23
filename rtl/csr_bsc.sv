@@ -574,14 +574,9 @@ module csr_bsc#(
                 riscv_pkg::CSR_SEPC:               csr_rdata = sepc_q;
                 riscv_pkg::CSR_SCAUSE:             csr_rdata = scause_q;
                 riscv_pkg::CSR_STVAL:              csr_rdata = stval_q;
-                // menvcfg[63] disables read acces to stimecmp if not running in machine mode.
                 riscv_pkg::CSR_STIMECMP: begin
-                    if (((menvcfg_q[63] == 1'b0) && (priv_lvl_o != riscv_pkg::PRIV_LVL_M)) ||
-                         (mcounteren_q[1] == 1'b0 && priv_lvl_o != riscv_pkg::PRIV_LVL_M)) begin
-                        read_access_exception = 1'b1;
-                    end else begin
-                        csr_rdata = stimecmp_q;
-                    end
+                    // [m|h]envcfg[63] and [m|h]counteren_q[1] are checked in privilege_check
+                    csr_rdata = stimecmp_q;
                 end
                 riscv_pkg::CSR_SATP: begin
                     csr_rdata = satp_q;
@@ -732,12 +727,8 @@ module csr_bsc#(
                     else                read_access_exception = 1'b1;
                 riscv_pkg::CSR_VSTIMECMP: begin
                     if (def_pkg::RVH) begin
-                        if (((menvcfg_q[63] == 1'b0) || (mcounteren_q[1] == 1'b0)) && (priv_lvl_o != riscv_pkg::PRIV_LVL_M)) begin
-                            read_access_exception = 1'b1;
-                        end else if (v_mode_q && 
-                            ((henvcfg_q[63] == 1'b0) || (hcounteren_q[1] == 1'b0)) && (priv_lvl_o != riscv_pkg::PRIV_LVL_M)) begin
-                                virtual_read_access_exception = 1'b1;
-                        end else csr_rdata = vstimecmp_q;
+                        // [m|h]envcfg[63] and [m|h]counteren_q[1] are checked in privilege_check
+                        csr_rdata = vstimecmp_q;
                     end else begin
                         read_access_exception = 1'b1;
                     end
@@ -1365,13 +1356,8 @@ module csr_bsc#(
                 riscv_pkg::CSR_SCAUSE:             scause_int  = csr_wdata;
                 riscv_pkg::CSR_STVAL:              stval_int   = csr_wdata;
                 riscv_pkg::CSR_STIMECMP: begin
-                    // If menvfq == 0 and not machine mode, writing to stimecmp is disabled.
-                    if (((menvcfg_q[63] == 1'b0) && (priv_lvl_o != riscv_pkg::PRIV_LVL_M)) || 
-                         (mcounteren_q[1] == 1'b0 && priv_lvl_o != riscv_pkg::PRIV_LVL_M)) begin
-                        update_access_exception = 1'b1;
-                    end else begin
-                        stimecmp_int = csr_wdata;
-                    end
+                    // [m|h]envcfg[63] and [m|h]counteren_q[1] are checked in privilege_check
+                    stimecmp_int = csr_wdata;
                 end
                 // supervisor address translation and protection
                 riscv_pkg::CSR_SATP: begin
@@ -1634,14 +1620,8 @@ module csr_bsc#(
                     else                update_access_exception = 1'b1;
                 riscv_pkg::CSR_VSTIMECMP:
                     if (def_pkg::RVH) begin
-                        if (((menvcfg_q[63] == 1'b0) || (mcounteren_q[1] == 1'b0)) && (priv_lvl_o != riscv_pkg::PRIV_LVL_M)) begin
-                            update_access_exception = 1'b1;
-                        end else if (v_mode_q && 
-                            ((henvcfg_q[63] == 1'b0) || (hcounteren_q[1] == 1'b0)) && (priv_lvl_o != riscv_pkg::PRIV_LVL_M)) begin
-                            virtual_update_access_exception = 1'b1;
-                        end else begin
-                            vstimecmp_d = csr_wdata;
-                        end
+                        // [m|h]envcfg[63] and [m|h]counteren_q[1] are checked in privilege_check
+                        vstimecmp_d = csr_wdata;
                     end else begin
                         update_access_exception = 1'b1;
                     end
@@ -2608,16 +2588,7 @@ module csr_bsc#(
                 end
               end
             end
-            // When accessing [v]stimecmp and menvcfg.STCE == 0 or mcounteren.TM == 0, 
-            // clear virtual_privilege_violation and set privilege_violation
-            if(csr_addr.address == riscv_pkg::CSR_STIMECMP || csr_addr.address == riscv_pkg::CSR_VSTIMECMP) begin
-                if ((priv_lvl_o != riscv_pkg::PRIV_LVL_M) &&
-                    ((menvcfg_q[63] == 1'b0) || (mcounteren_q[1] == 1'b0))) begin
-                    virtual_privilege_violation = 1'b0;
-                    privilege_violation = 1'b1;
-                end
-            end
-            // check state-enable CSR accesses
+            // extra CSR access checks
             unique case (csr_addr.address)
                 riscv_pkg::CSR_SSTATEEN0: begin
                     if (priv_lvl_o == riscv_pkg::PRIV_LVL_M) begin
@@ -2729,6 +2700,25 @@ module csr_bsc#(
                         if(v_mode_q) privilege_violation = ~mstateen0_q.envcfg;
                     end
                 end
+                riscv_pkg::CSR_STIMECMP: begin
+                    if (priv_lvl_o != riscv_pkg::PRIV_LVL_M) begin
+                        if (!menvcfg_q[63] || !mcounteren_q[1]) begin
+                            privilege_violation         = 1'b1;
+                            virtual_privilege_violation = 1'b0;
+                        end else if (v_mode_q && priv_lvl_o == riscv_pkg::PRIV_LVL_S &&
+                                     (!henvcfg_q[63] || !hcounteren_q[1])) begin
+                            virtual_privilege_violation = 1'b1;
+                        end
+                    end
+                end
+                riscv_pkg::CSR_VSTIMECMP: begin
+                    if (priv_lvl_o != riscv_pkg::PRIV_LVL_M) begin
+                        if (!menvcfg_q[63] || !mcounteren_q[1]) begin
+                            privilege_violation         = 1'b1;
+                            virtual_privilege_violation = 1'b0;
+                        end
+                    end
+                end
                 default:;
             endcase
           end
@@ -2768,7 +2758,7 @@ module csr_bsc#(
                       default: privilege_violation = 1'b1;
                   endcase
               end
-            // check state-enable CSR accesses
+            // extra CSR access checks
             unique case (csr_addr.address)
                 riscv_pkg::CSR_SSTATEEN0: begin
                     if (priv_lvl_o == riscv_pkg::PRIV_LVL_M) begin
@@ -2803,6 +2793,13 @@ module csr_bsc#(
                         privilege_violation = 1'b0;
                     end else if (priv_lvl_o == riscv_pkg::PRIV_LVL_S) begin
                         privilege_violation = ~mstateen0_q.envcfg;
+                    end
+                end
+                riscv_pkg::CSR_STIMECMP: begin
+                    if (priv_lvl_o != riscv_pkg::PRIV_LVL_M) begin
+                        if (!menvcfg_q[63] || !mcounteren_q[1]) begin
+                            privilege_violation         = 1'b1;
+                        end
                     end
                 end
                 default:;
