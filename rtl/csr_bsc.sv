@@ -2574,18 +2574,17 @@ module csr_bsc#(
             // check counter-enabled counter CSR accesses
             // counter address range is C00 to C1F
             if (csr_addr.address inside {[riscv_pkg::CSR_CYCLE:riscv_pkg::CSR_HPM_COUNTER_31]}) begin
-              if (priv_lvl_o == riscv_pkg::PRIV_LVL_M) begin
+              if (rw_cmd_i inside {4'b0001, 4'b0010, 4'b0011, 4'b1000}) begin // inside of: rw, set, clear, write (any form of a write)
+                privilege_violation = 1'b1;         // Read-only registers, raise an ILLEGAL_INSTR
+                virtual_privilege_violation = 1'b0; // and don't raise a VIRTUAL_INSTRUCTION
+              end else if (priv_lvl_o == riscv_pkg::PRIV_LVL_M) begin
                 privilege_violation = 1'b0;
               end else if (priv_lvl_o == riscv_pkg::PRIV_LVL_S) begin
                 virtual_privilege_violation = v_mode_q & mcounteren_q[sel_cnt_en] & ~hcounteren_q[sel_cnt_en];
                 privilege_violation = ~mcounteren_q[sel_cnt_en];
               end else if (priv_lvl_o == riscv_pkg::PRIV_LVL_U) begin
-                virtual_privilege_violation = v_mode_q & mcounteren_q[sel_cnt_en] & ~hcounteren_q[sel_cnt_en];
-                if (v_mode_q) begin
-                  privilege_violation = ~mcounteren_q[sel_cnt_en] & ~scounteren_q[sel_cnt_en] & hcounteren_q[sel_cnt_en];
-                end else begin
-                  privilege_violation = ~mcounteren_q[sel_cnt_en] & ~scounteren_q[sel_cnt_en];
-                end
+                virtual_privilege_violation = v_mode_q & mcounteren_q[sel_cnt_en] & (~hcounteren_q[sel_cnt_en] | ~scounteren_q[sel_cnt_en]);
+                privilege_violation = ~mcounteren_q[sel_cnt_en] | (~v_mode_q & ~scounteren_q[sel_cnt_en]);
               end
             end
             // extra CSR access checks
@@ -2754,7 +2753,7 @@ module csr_bsc#(
                   unique case (priv_lvl_o)
                       riscv_pkg::PRIV_LVL_M: privilege_violation = 1'b0;
                       riscv_pkg::PRIV_LVL_S: privilege_violation = ~mcounteren_q[csr_addr.address[4:0]];
-                      riscv_pkg::PRIV_LVL_U: privilege_violation = ~mcounteren_q[csr_addr.address[4:0]] & ~scounteren_q[csr_addr.address[4:0]];
+                      riscv_pkg::PRIV_LVL_U: privilege_violation = ~mcounteren_q[csr_addr.address[4:0]] | ~scounteren_q[csr_addr.address[4:0]];
                       default: privilege_violation = 1'b1;
                   endcase
               end
