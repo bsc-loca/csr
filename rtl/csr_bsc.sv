@@ -301,6 +301,7 @@ module csr_bsc#(
     logic        read_access_exception, update_access_exception, update_access_exception_vs, privilege_violation;
     logic        virtual_read_access_exception, virtual_update_access_exception, virtual_privilege_violation;
     logic        csr_we, csr_read;
+    logic        csr_probe;
     logic        csr_xcpt;          // Internal csr exception bit.
     logic [63:0] csr_xcpt_cause;    // cause of the internal csr exception
     logic [63:0] ex_tval, ex_tval2;
@@ -469,7 +470,7 @@ module csr_bsc#(
         csr_rdata = 64'b0;
         perf_addr_dist = '0;
 
-        if (csr_read) begin
+        if (csr_read || csr_probe) begin
             unique case (conv_csr_addr.address)
                 riscv_pkg::CSR_FFLAGS: begin
                     if ((mstatus_q.fs == riscv_pkg::Off) || (def_pkg::RVH && v_mode_q && (vsstatus_q.fs == riscv_pkg::Off))) begin
@@ -2542,6 +2543,9 @@ module csr_bsc#(
             csr_we = 1'b0;
             csr_read = 1'b0;
         end
+        // run the read decode on a virtual-instruction CSR access too, so that an access to a CSR that does not exist
+        // (not HS-qualified) raises illegal instruction
+        csr_probe = def_pkg::RVH && virtual_privilege_violation && (rw_cmd_i inside {4'b0001, 4'b0010, 4'b0011, 4'b0101, 4'b1000});
     end
 
     // -----------------
@@ -2958,7 +2962,7 @@ module csr_bsc#(
           csr_xcpt = 1'b1;
       end
         
-        if (def_pkg::RVH && (virtual_update_access_exception || update_access_exception_vs || virtual_read_access_exception || virtual_privilege_violation)) begin
+        if (def_pkg::RVH && !read_access_exception && (virtual_update_access_exception || update_access_exception_vs || virtual_read_access_exception || virtual_privilege_violation)) begin
           csr_xcpt_cause = riscv_pkg::VIRTUAL_INSTRUCTION;
           csr_xcpt = 1'b1;
         end
