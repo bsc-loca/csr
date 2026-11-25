@@ -2574,10 +2574,7 @@ module csr_bsc#(
             // check counter-enabled counter CSR accesses
             // counter address range is C00 to C1F
             if (csr_addr.address inside {[riscv_pkg::CSR_CYCLE:riscv_pkg::CSR_HPM_COUNTER_31]}) begin
-              if (rw_cmd_i inside {4'b0001, 4'b0010, 4'b0011, 4'b1000}) begin // inside of: rw, set, clear, write (any form of a write)
-                privilege_violation = 1'b1;         // Read-only registers, raise an ILLEGAL_INSTR
-                virtual_privilege_violation = 1'b0; // and don't raise a VIRTUAL_INSTRUCTION
-              end else if (priv_lvl_o == riscv_pkg::PRIV_LVL_M) begin
+              if (priv_lvl_o == riscv_pkg::PRIV_LVL_M) begin
                 privilege_violation = 1'b0;
               end else if (priv_lvl_o == riscv_pkg::PRIV_LVL_S) begin
                 virtual_privilege_violation = v_mode_q & mcounteren_q[sel_cnt_en] & ~hcounteren_q[sel_cnt_en];
@@ -2736,6 +2733,13 @@ module csr_bsc#(
                        ((insn_hinval_gvma || insn_hinval_vvma) && v_mode_q) ||
                        ((insn_sret && ((priv_lvl_q == riscv_pkg::PRIV_LVL_S) && v_mode_q)) && (hstatus_q.vtsr == 1'b1))) begin
               virtual_privilege_violation = 1'b1;
+          end
+          // A write to a read-only CSR (address[11:10] == 2'b11) is always ILLEGAL_INSTR,
+          // with priority over any VIRTUAL_INSTRUCTION violation.
+          if ((rw_cmd_i inside {4'b0001, 4'b0010, 4'b0011, 4'b1000}) &&
+              (csr_addr.address[11:10] == 2'b11)) begin
+              privilege_violation         = 1'b1;
+              virtual_privilege_violation = 1'b0;
           end
         end else begin
           privilege_violation = 1'b0;
