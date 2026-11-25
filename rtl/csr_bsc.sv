@@ -2722,14 +2722,14 @@ module csr_bsc#(
             endcase
           end
           //checks the level of the system instruction or sfence with tvm = 1 or sret and tsr = 1
-          if ((system_insn && !priv_sufficient && !v_mode_q) || 
+          if ((system_insn && !priv_sufficient && (!v_mode_q || (rw_addr_i[9:8] == riscv_pkg::PRIV_LVL_M))) ||
               ((insn_sfence_vm && (!v_mode_q && (priv_lvl_q == riscv_pkg::PRIV_LVL_S))) && (mstatus_q.tvm == 1'b1)) || 
               ((insn_sinval_vma && (!v_mode_q && (priv_lvl_q == riscv_pkg::PRIV_LVL_S))) && (mstatus_q.tvm == 1'b1)) || 
               ((insn_hfence_gvma && (!v_mode_q && (priv_lvl_q == riscv_pkg::PRIV_LVL_S))) && (mstatus_q.tvm == 1'b1)) || 
               ((insn_hinval_gvma && (!v_mode_q && (priv_lvl_q == riscv_pkg::PRIV_LVL_S))) && (mstatus_q.tvm == 1'b1)) || 
               ((insn_sret && ((priv_lvl_q == riscv_pkg::PRIV_LVL_S) && !v_mode_q)) && (mstatus_q.tsr == 1'b1))) begin
               privilege_violation = 1'b1;
-          end else if ((system_insn && !priv_sufficient && v_mode_q && !(insn_wfi && mstatus_q.tw)) ||
+          end else if ((system_insn && !priv_sufficient && v_mode_q && (rw_addr_i[9:8] != riscv_pkg::PRIV_LVL_M) && !(insn_wfi && mstatus_q.tw)) ||
                        ((insn_sfence_vm && (v_mode_q && (priv_lvl_q == riscv_pkg::PRIV_LVL_S))) && (hstatus_q.vtvm == 1'b1)) ||
                        ((insn_sinval_vma && (v_mode_q && (priv_lvl_q == riscv_pkg::PRIV_LVL_S))) && (hstatus_q.vtvm == 1'b1)) ||
                        ((insn_hfence_gvma || insn_hfence_vvma) && v_mode_q) ||
