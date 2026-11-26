@@ -346,9 +346,6 @@ module csr_bsc#(
     logic insn_wrs_nto;
     logic insn_wrs_sto;
 
-    logic pending_sinval_d,      pending_sinval_q;
-    logic pending_hinval_vvma_d, pending_hinval_vvma_q;
-    logic pending_hinval_gvma_d, pending_hinval_gvma_q;
 
     // vector instruction wires
     logic vsetvl_insn;
@@ -2134,8 +2131,14 @@ module csr_bsc#(
             end
         end
         
-        // a sfence is executed and a flush is needed
-        if (flush_sfence) begin
+        // Svinval: sinval.vma, hinval.vvma and hinval.gvma invalidate at commit,
+        // exactly like sfence.vma, hfence.vvma and hfence.gvma (the "simple
+        // implementation" allowed by the Svinval spec). The core serializes
+        // them, so sfence.w.inval and sfence.inval.ir need no TLB action here.
+        // Deferring the flush to sfence.inval.ir lost the invalidation when the
+        // two ran in different modes (e.g. sinval.vma in VS, sfence.inval.ir in HS).
+        // a sfence or sinval is executed and a flush is needed
+        if (flush_sfence || flush_sinval_vma) begin
           if(!def_pkg::RVH)
             flush = 1'b1;
           else begin
@@ -2147,24 +2150,12 @@ module csr_bsc#(
           end
         end
 
-        if (insn_sfence_inval_ir) begin
-            if (pending_sinval_q) begin
-                if (!def_pkg::RVH) flush = 1'b1;
-                else begin
-                    if      ((priv_lvl_q == riscv_pkg::PRIV_LVL_S) && v_mode_q)  flush_vsatp = 1'b1;
-                    else if ((priv_lvl_q == riscv_pkg::PRIV_LVL_S) && !v_mode_q) flush_satp  = 1'b1;
-                    else flush = 1'b1;
-                end
-            end
-            if (def_pkg::RVH && pending_hinval_vvma_q) flush_vsatp = 1'b1;
-            if (def_pkg::RVH && pending_hinval_gvma_q) flush_hgatp = 1'b1;
-        end
         // a hfence is executed and a flush is needed
-        if (def_pkg::RVH && flush_hfence_vvma) begin
+        if (def_pkg::RVH && (flush_hfence_vvma || flush_hinval_vvma)) begin
             flush_vsatp = 1'b1;
         end
         // a hfence is executed and a flush is needed
-        if (def_pkg::RVH && flush_hfence_gvma) begin
+        if (def_pkg::RVH && (flush_hfence_gvma || flush_hinval_gvma)) begin
             flush_hgatp = 1'b1;
         end
         flush_o = flush;
@@ -2566,21 +2557,6 @@ module csr_bsc#(
         if (privilege_violation || (def_pkg::RVH && virtual_privilege_violation)) begin
             csr_we = 1'b0;
             csr_read = 1'b0;
-        end
-    end
-
-    always_comb begin : svinval_pending
-        pending_sinval_d      = pending_sinval_q;
-        pending_hinval_vvma_d = pending_hinval_vvma_q;
-        pending_hinval_gvma_d = pending_hinval_gvma_q;
-        if (insn_sfence_inval_ir) begin
-            pending_sinval_d      = 1'b0;
-            pending_hinval_vvma_d = 1'b0;
-            pending_hinval_gvma_d = 1'b0;
-        end else begin
-            if (flush_sinval_vma)  pending_sinval_d      = 1'b1;
-            if (flush_hinval_vvma) pending_hinval_vvma_d = 1'b1;
-            if (flush_hinval_gvma) pending_hinval_gvma_d = 1'b1;
         end
     end
 
@@ -3307,10 +3283,6 @@ module csr_bsc#(
             vtype_q           <= {1'b1, 63'b0};
             vnarrow_wide_en_q <= 1'b0;
             vcsr_q            <= 'h0;
-            // Svinval pending invalidation state
-            pending_sinval_q      <= 1'b0;
-            pending_hinval_vvma_q <= 1'b0;
-            pending_hinval_gvma_q <= 1'b0;
             // Debug mode
             dcsr_q <= 32'h40000003;
             dpc_q <= 64'b0;
@@ -3432,10 +3404,6 @@ module csr_bsc#(
             dscratch1_q            <= dscratch1_d;
             debug_mode_en_q        <= debug_mode_en_d;
             debug_ebreak_q         <= debug_ebreak_d;
-            // Svinval pending invalidation state
-            pending_sinval_q       <= pending_sinval_d;
-            pending_hinval_vvma_q  <= pending_hinval_vvma_d;
-            pending_hinval_gvma_q  <= pending_hinval_gvma_d;
 
         end
     end
