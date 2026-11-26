@@ -2274,7 +2274,9 @@ module csr_bsc#(
                                     riscv_pkg::SUPERVISOR_ECALL,
                                     riscv_pkg::ECALL_MMODE,
                                     riscv_pkg::INSTR_PAGE_FAULT,
-                                    riscv_pkg::INSTR_GUEST_PAGE_FAULT,
+                                    // INSTR_GUEST_PAGE_FAULT is not listed: when the fault is on the
+                                    // implicit read of a VS-stage PTE, htinst must be the pseudoinstruction
+                                    // the fetch path supplies in ex_tinst_i (0 otherwise).
                                     riscv_pkg::VIRTUAL_INSTRUCTION
                                   } || ex_cause_i[63])) ? '0 : {{32 {1'b0}}, ex_tinst_i};
                 hstatus_d.spvp = v_mode_q ? priv_lvl_q[0] : hstatus_d.spvp;
@@ -2321,7 +2323,7 @@ module csr_bsc#(
                                 riscv_pkg::SUPERVISOR_ECALL,
                                 riscv_pkg::ECALL_MMODE,
                                 riscv_pkg::INSTR_PAGE_FAULT,
-                                riscv_pkg::INSTR_GUEST_PAGE_FAULT,
+                                // INSTR_GUEST_PAGE_FAULT is not listed: see htinst above.
                                 riscv_pkg::VIRTUAL_INSTRUCTION
                                 } || ex_cause_i[63])) ? '0 : {{32{1'b0}}, ex_tinst_i};
               mtval2_d = {{25{1'b0}}, ex_tval2};
