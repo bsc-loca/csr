@@ -1348,9 +1348,6 @@ module csr_bsc#(
                     // CBIE=2'b10 and PMM=2'b01 are reserved; clamp to legal values.
                     if (senvcfg_d[5:4] == 2'b10) senvcfg_d[5:4] = 2'b00;
                     if (senvcfg_d[33:32] == 2'b01) senvcfg_d[33:32] = 2'b00;
-                    if (def_pkg::RVH) begin
-                        hstatus_d.hupmm = senvcfg_d[33:32];
-                    end
                 end
                 riscv_pkg::CSR_SSCRATCH:           sscratch_d  = csr_wdata;
                 riscv_pkg::CSR_SEPC:               sepc_int    = {csr_wdata[63:1], 1'b0};
@@ -1427,7 +1424,8 @@ module csr_bsc#(
                     if (def_pkg::RVH) begin
                       mask      = def_pkg::HSTATUS_WRITE_MASK;
                       hstatus_d = (hstatus_q & ~mask) | (csr_wdata & mask);
-                      // this register has side-effects on other registers, flush the pipeline
+                      // sync HSTATUS.HUPMM to SENVCFG.PMM
+                      if (hstatus_d.hupmm == 2'b01) hstatus_d.hupmm = 2'b00;
                     end else begin
                       update_access_exception = 1'b1;
                     end
@@ -3150,9 +3148,12 @@ module csr_bsc#(
     assign csr_s_cmo_cfg_o  = senvcfg_q[7:4];
     assign csr_h_cmo_cfg_o  = henvcfg_q[7:4];
 
-    assign csr_s_pmm_cfg_o  = senvcfg_q[33:32];
-    assign csr_h_pmm_cfg_o  = henvcfg_q[33:32];
-    assign csr_hstatus_hupmm_o = def_pkg::RVH ? hstatus_q.hupmm : 2'b0;
+    assign csr_s_pmm_cfg_o  = mstatus_q.mxr ? 2'b0 : senvcfg_q[33:32];
+    assign csr_h_pmm_cfg_o  = (mstatus_q.mxr || (def_pkg::RVH && vsstatus_q.mxr)) ? 2'b0 : henvcfg_q[33:32];
+    assign csr_hstatus_hupmm_o = (def_pkg::RVH && !(mstatus_q.mxr || vsstatus_q.mxr)) ?
+                                    ((csr_hs_ld_st_inst_i && (priv_lvl_o == riscv_pkg::PRIV_LVL_U)) ?
+                                        hstatus_q.hupmm : senvcfg_q[33:32])
+                                    : 2'b0;
 
     // Svpbmt enable outputs
     assign menvcfg_pbmte_o  = menvcfg_q[62];
