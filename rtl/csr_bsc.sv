@@ -1725,7 +1725,10 @@ module csr_bsc#(
                 riscv_pkg::CSR_MTINST:
                     if (def_pkg::RVH) mtinst_d = {{32{1'b0}}, csr_wdata[31:0]};
                     else update_access_exception = 1'b1;
-                riscv_pkg::CSR_MTVAL2,
+                riscv_pkg::CSR_MTVAL2: begin
+                    if (def_pkg::RVH) mtval2_d = csr_wdata;
+                    else update_access_exception = 1'b1;
+                end
                 // STIP on MIP can only be written if (menvcfg[63] == 0) (sstc is dsabled)
                 riscv_pkg::CSR_MIP: begin
                   if (def_pkg::RVH) begin
