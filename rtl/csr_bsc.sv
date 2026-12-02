@@ -205,6 +205,21 @@ module csr_bsc#(
     endcase
   endfunction
 
+    // Interrupt priority within one destination priv_mode: MEI, MSI, MTI, SEI, SSI, STI, VSEI, VSSI, VSTI, LCOFI
+    function automatic logic [63:0] pick_interrupt(input logic [63:0] interrupts_v);
+        if      (interrupts_v[riscv_pkg::M_EXT_INTERRUPT[5:0]])    return riscv_pkg::M_EXT_INTERRUPT;
+        else if (interrupts_v[riscv_pkg::M_SW_INTERRUPT[5:0]])     return riscv_pkg::M_SW_INTERRUPT;
+        else if (interrupts_v[riscv_pkg::M_TIMER_INTERRUPT[5:0]])  return riscv_pkg::M_TIMER_INTERRUPT;
+        else if (interrupts_v[riscv_pkg::S_EXT_INTERRUPT[5:0]])    return riscv_pkg::S_EXT_INTERRUPT;
+        else if (interrupts_v[riscv_pkg::S_SW_INTERRUPT[5:0]])     return riscv_pkg::S_SW_INTERRUPT;
+        else if (interrupts_v[riscv_pkg::S_TIMER_INTERRUPT[5:0]])  return riscv_pkg::S_TIMER_INTERRUPT;
+        else if (interrupts_v[riscv_pkg::VS_EXT_INTERRUPT[5:0]])   return riscv_pkg::VS_EXT_INTERRUPT;
+        else if (interrupts_v[riscv_pkg::VS_SW_INTERRUPT[5:0]])    return riscv_pkg::VS_SW_INTERRUPT;
+        else if (interrupts_v[riscv_pkg::VS_TIMER_INTERRUPT[5:0]]) return riscv_pkg::VS_TIMER_INTERRUPT;
+        else if (interrupts_v[riscv_pkg::LCOF_INTERRUPT[5:0]])     return riscv_pkg::LCOF_INTERRUPT;
+        else                                                       return 64'b0;
+    endfunction
+
     //////////////////////////////////////////////
     // Registers declaration
     //////////////////////////////////////////////
@@ -376,6 +391,7 @@ module csr_bsc#(
     logic interrupt_d, interrupt_q;
     logic global_enable;
     logic [63:0] pending_interrupts, eligible_interrupts;
+    logic [63:0] dest_m_interrupts, dest_hs_interrupts, dest_vs_interrupts;
 
     // flush caused by a sfence instruction
     logic flush_sfence;
@@ -2044,46 +2060,19 @@ module csr_bsc#(
                                  priv_lvl_q == riscv_pkg::PRIV_LVL_U);
             end
         end
-        // Machine Mode External Interrupt
-        if (eligible_interrupts[riscv_pkg::M_EXT_INTERRUPT[5:0]]) begin
-            interrupt_cause = riscv_pkg::M_EXT_INTERRUPT;
-        end
-        // Machine Mode Software Interrupt
-        else if (eligible_interrupts[riscv_pkg::M_SW_INTERRUPT[5:0]]) begin
-            interrupt_cause = riscv_pkg::M_SW_INTERRUPT;
-        end
-        // Machine Timer Interrupt
-        else if (eligible_interrupts[riscv_pkg::M_TIMER_INTERRUPT[5:0]]) begin
-            interrupt_cause = riscv_pkg::M_TIMER_INTERRUPT;
-        end
-        // Supervisor External Interrupt
-        else if (eligible_interrupts[riscv_pkg::S_EXT_INTERRUPT[5:0]]) begin
-            interrupt_cause = riscv_pkg::S_EXT_INTERRUPT;
-        end
-        // Supervisor Software Interrupt
-        else if (eligible_interrupts[riscv_pkg::S_SW_INTERRUPT[5:0]]) begin
-            interrupt_cause = riscv_pkg::S_SW_INTERRUPT;
-        end
-        // Supervisor Timer Interrupt
-        else if (eligible_interrupts[riscv_pkg::S_TIMER_INTERRUPT[5:0]]) begin
-            interrupt_cause = riscv_pkg::S_TIMER_INTERRUPT;
-        end
-        // Virtual Supervisor External Interrupt
-        else if (eligible_interrupts[riscv_pkg::VS_EXT_INTERRUPT[5:0]]) begin
-            interrupt_cause = riscv_pkg::VS_EXT_INTERRUPT;
-        end
-        // Virtual Supervisor Software Interrupt
-        else if (eligible_interrupts[riscv_pkg::VS_SW_INTERRUPT[5:0]]) begin
-            interrupt_cause = riscv_pkg::VS_SW_INTERRUPT;
-        end
-        // Virtual Supervisor Timer Interrupt
-        else if (eligible_interrupts[riscv_pkg::VS_TIMER_INTERRUPT[5:0]]) begin
-            interrupt_cause = riscv_pkg::VS_TIMER_INTERRUPT;
-        end
-        // Local Count Overflow Interrupt
-        else if (eligible_interrupts[riscv_pkg::LCOF_INTERRUPT[5:0]]) begin
-            interrupt_cause = riscv_pkg::LCOF_INTERRUPT;
-        end
+
+        // Interrupts by destination privilege:
+        // VS : hideleg bit set
+        dest_vs_interrupts =  eligible_interrupts               &  (def_pkg::RVH ? hideleg_q : 64'b0);
+        // HS : mideleg bit set and not delegated to VS
+        dest_hs_interrupts = (eligible_interrupts &  mideleg_q) & ~(def_pkg::RVH ? hideleg_q : 64'b0);
+        // M  : everything else (not delegated)
+        dest_m_interrupts  = (eligible_interrupts & ~mideleg_q) & ~(def_pkg::RVH ? hideleg_q : 64'b0);
+
+        // Order by destination privilege first (M > HS > VS), then the per-mode order (the pick_interrupt function).
+        interrupt_cause = pick_interrupt(dest_m_interrupts);
+        if (!interrupt_cause[63]) interrupt_cause = pick_interrupt(dest_hs_interrupts);
+        if (!interrupt_cause[63]) interrupt_cause = pick_interrupt(dest_vs_interrupts);
         
         // if the priv is different of M or the mie is 1, the interrups are enable
         global_enable = ((mstatus_q.mie && (priv_lvl_o == riscv_pkg::PRIV_LVL_M))
