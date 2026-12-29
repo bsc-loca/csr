@@ -2435,6 +2435,7 @@ module csr_bsc#(
                 dpc_d = pc_i; // pc of the ebreak_instruction
                 debug_mode_en_d = 1'b1;
                 priv_lvl_d = riscv_pkg::PRIV_LVL_M;
+                v_mode_d = 1'b0;
                 debug_ebreak_d = 1'b1;
             end
         end else if (debug_halt_ack_i) begin
@@ -2444,6 +2445,7 @@ module csr_bsc#(
             dpc_d = pc_i; // pc of the next instruction to be executed
             debug_mode_en_d = 1'b1;
             priv_lvl_d = riscv_pkg::PRIV_LVL_M;
+            v_mode_d = 1'b0;
         end else if ((~debug_mode_en_q) & dcsr_q.step & ((|retire_i)| ex_i)) begin
             if ( ex_i | csr_xcpt) begin
                 dpc_d = trap_vector_base;
@@ -2465,6 +2467,7 @@ module csr_bsc#(
             dcsr_d.cause = 3'h4;
             debug_mode_en_d = 1'b1;
             priv_lvl_d = riscv_pkg::PRIV_LVL_M;
+            v_mode_d = 1'b0;
             debug_ebreak_d = 1'b1;
         end else if (debug_resume_ack_i & debug_mode_en_q) begin
             eret_o = 1'b1;
@@ -3126,7 +3129,7 @@ module csr_bsc#(
     assign vsstatus_o = vsstatus_q;
     // in debug mode we execute with privilege level M
     assign priv_lvl_o       = (debug_resume_ack_i) ? dcsr_q.prv : priv_lvl_q;
-    assign v_mode_o = def_pkg::RVH ? v_mode_q : 1'b0;
+    assign v_mode_o = def_pkg::RVH ? ((debug_resume_ack_i) ? dcsr_q.v : v_mode_q) : 1'b0;
     // FPU outputs
 
     assign fcsr_rm_o        = fcsr_q.frm;
@@ -3158,12 +3161,12 @@ module csr_bsc#(
 
     // we support bare memory addressing and SV39
     if (def_pkg::RVH) begin
-      assign en_translation_o = ((((satp_q.mode == def_pkg::MODE_SV39) && !(v_mode_q)) || ((vsatp_q.mode == def_pkg::MODE_SV39) && v_mode_q)) &&
+      assign en_translation_o = ((((satp_q.mode == def_pkg::MODE_SV39) && !(v_mode_o)) || ((vsatp_q.mode == def_pkg::MODE_SV39) && v_mode_o)) &&
                                 (priv_lvl_o != riscv_pkg::PRIV_LVL_M))
                                 ? 1'b1
                                 : 1'b0;
       assign en_g_translation_o = ((hgatp_q.mode == def_pkg::MODE_SV39) &&
-                                (priv_lvl_o != riscv_pkg::PRIV_LVL_M) && v_mode_q)
+                                (priv_lvl_o != riscv_pkg::PRIV_LVL_M) && v_mode_o)
                                 ? 1'b1
                                 : 1'b0;
       assign csr_hu_o = hstatus_q.hu;
@@ -3175,8 +3178,8 @@ module csr_bsc#(
       assign csr_hu_o = 1'b0;
     end
 
-    // mprv assignation
-    assign mprv             = mstatus_q.mprv;
+    // mprv assignation, in debug mode it only applies if dcsr.mprven is set
+    assign mprv             = mstatus_q.mprv && ((~debug_mode_en_q) || dcsr_q.mprven);
 
     // timer output assign
     assign reg_time_d = time_i;
